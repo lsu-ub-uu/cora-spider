@@ -41,4 +41,11 @@ public class UploaderSpy implements Uploader {
 		return (DataRecord) MCR.addCallAndReturnFromMRV("authToken", authToken, "type", type, "id",
 				id, "inputStream", inputStream, "resourceType", resourceType);
 	}
+
+	@Override
+	public DataRecord uploadSpike(String type, String id, InputStream inputStream,
+			String representation) {
+		// TODO Auto-generated method stub
+		return null;
+	}
 }

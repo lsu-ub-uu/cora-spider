@@ -123,6 +123,28 @@ public final class UploaderImp implements Uploader {
 		return analyzeAndProcessBinary(dataRecordGroup);
 	}
 
+	@Override
+	public DataRecord uploadSpike(String type, String id, InputStream resourceStream,
+			String resourceType) {
+		// this.authToken = authToken;
+		this.type = type;
+		this.id = id;
+		this.resourceStream = resourceStream;
+		this.resourceType = resourceType;
+		user = new User("121212");
+		// tryToGetUserForToken();
+		validateInputIsBinaryMasterAndHasStream();
+		DataRecordGroup dataRecordGroup = recordStorage.read(type, id);
+		dataDivider = dataRecordGroup.getDataDivider();
+		recordTypeHandler = dependencyProvider
+				.getRecordTypeHandlerUsingDataRecordGroup(dataRecordGroup);
+
+		// tryToCheckUserIsAuthorisedToUploadData(dataRecordGroup);
+		storeBinaryToArchive(resourceStream);
+
+		return analyzeAndProcessBinary(dataRecordGroup);
+	}
+
 	protected void tryToGetUserForToken() {
 		try {
 			user = authenticator.getUserForToken(authToken);

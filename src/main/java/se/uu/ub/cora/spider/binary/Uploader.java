@@ -66,4 +66,6 @@ public interface Uploader {
 	DataRecord upload(String authToken, String type, String id, InputStream inputStream,
 			String representation);
 
+	DataRecord uploadSpike(String type, String id, InputStream inputStream, String representation);
+
 }
