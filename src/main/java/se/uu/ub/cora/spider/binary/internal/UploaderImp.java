@@ -124,14 +124,14 @@ public final class UploaderImp implements Uploader {
 	}
 
 	@Override
-	public DataRecord uploadSpike(String type, String id, InputStream resourceStream,
+	public DataRecord uploadSpike(String userId, String type, String id, InputStream resourceStream,
 			String resourceType) {
 		// this.authToken = authToken;
 		this.type = type;
 		this.id = id;
 		this.resourceStream = resourceStream;
 		this.resourceType = resourceType;
-		user = new User("121212");
+		user = new User(userId);
 		// tryToGetUserForToken();
 		validateInputIsBinaryMasterAndHasStream();
 		DataRecordGroup dataRecordGroup = recordStorage.read(type, id);
