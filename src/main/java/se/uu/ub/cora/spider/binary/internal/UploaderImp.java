@@ -124,7 +124,7 @@ public final class UploaderImp implements Uploader {
 	}
 
 	@Override
-	public DataRecord uploadSpike(String userId, String type, String id, InputStream resourceStream,
+	public DataRecord internalUpload(String userId, String type, String id, InputStream resourceStream,
 			String resourceType) {
 		// this.authToken = authToken;
 		this.type = type;
