@@ -199,7 +199,7 @@ public final class RecordUpdaterImp extends RecordHandler implements RecordUpdat
 	}
 
 	@Override
-	public void internalUpdateRecord(DataRecordGroup recordGroup, String userId) {
+	public void internalUpdateRecord(String userId, DataRecordGroup recordGroup) {
 		this.recordGroup = recordGroup;
 		recordType = recordGroup.getType();
 		recordId = recordGroup.getId();

@@ -433,7 +433,7 @@ public final class UploaderImp implements Uploader {
 
 	private void updateRecord(DataRecordGroup dataRecordGroup) {
 		RecordUpdater recordUpdater = SpiderInstanceProvider.getRecordUpdater();
-		recordUpdater.internalUpdateRecord(dataRecordGroup, user.id);
+		recordUpdater.internalUpdateRecord(user.id, dataRecordGroup);
 	}
 
 	private DataRecord readRecord() {
