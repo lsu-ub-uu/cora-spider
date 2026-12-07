@@ -116,8 +116,6 @@ public class UploaderTest {
 	private MimeTypeToBinaryTypeSpy mimeTypeToBinaryType;
 	private ContentAnalyzerSpy contentAnalyzer;
 	private LoggerSpy logger;
-	private DataRecord returnedRecord;
-	private DataRecordGroup returnedRecordGroup;
 
 	@BeforeMethod
 	public void beforeMethod() {
@@ -461,12 +459,12 @@ public class UploaderTest {
 	@org.testng.annotations.DataProvider(name = "upploadAndInternalUpload")
 	public Object[][] upploadAndInternalUpload() {
 		Runnable externalUpload = () -> {
-			returnedRecord = uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID,
-					someStream, RESOURCE_TYPE_MASTER);
+			uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
+					RESOURCE_TYPE_MASTER);
 		};
 		Runnable internalUpload = () -> {
-			returnedRecordGroup = uploader.internalUpload("userSpy", BINARY_RECORD_TYPE,
-					SOME_RECORD_ID, someStream, RESOURCE_TYPE_MASTER);
+			uploader.internalUpload("userSpy", BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
+					RESOURCE_TYPE_MASTER);
 		};
 
 		return new Object[][] { { externalUpload }, { internalUpload } };
