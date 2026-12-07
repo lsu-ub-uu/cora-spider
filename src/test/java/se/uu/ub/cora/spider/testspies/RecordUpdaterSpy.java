@@ -44,6 +44,6 @@ public class RecordUpdaterSpy implements RecordUpdater {
 
 	@Override
 	public void internalUpdateRecord(String userId, DataRecordGroup recordGroup) {
-		MCR.addCall("recordGroup", recordGroup, "userId", userId);
+		MCR.addCall("userId", userId, "recordGroup", recordGroup);
 	}
 }

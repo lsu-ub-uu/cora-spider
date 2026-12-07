@@ -48,11 +48,13 @@ import se.uu.ub.cora.spider.binary.Uploader;
 import se.uu.ub.cora.spider.data.DataMissingException;
 import se.uu.ub.cora.spider.dependency.SpiderDependencyProvider;
 import se.uu.ub.cora.spider.dependency.SpiderInstanceProvider;
+import se.uu.ub.cora.spider.record.ConflictException;
 import se.uu.ub.cora.spider.record.MisuseException;
 import se.uu.ub.cora.spider.record.RecordReader;
 import se.uu.ub.cora.spider.record.RecordUpdater;
 import se.uu.ub.cora.spider.resourceconvert.ResourceConvert;
 import se.uu.ub.cora.storage.RecordStorage;
+import se.uu.ub.cora.storage.ResourceConflictException;
 import se.uu.ub.cora.storage.archive.ResourceArchive;
 import se.uu.ub.cora.storage.archive.ResourceMetadata;
 import se.uu.ub.cora.storage.archive.record.ResourceMetadataToUpdate;
@@ -77,6 +79,7 @@ public final class UploaderImp implements Uploader {
 	private String authToken;
 	private String type;
 	private User user;
+	private String userId;
 	private ResourceConvert resourceConvert;
 	private String dataDivider;
 	private MimeTypeToBinaryType mimeTypeToBinaryType;
@@ -118,36 +121,52 @@ public final class UploaderImp implements Uploader {
 				.getRecordTypeHandlerUsingDataRecordGroup(dataRecordGroup);
 
 		tryToCheckUserIsAuthorisedToUploadData(dataRecordGroup);
-		storeBinaryToArchive(resourceStream);
+		try {
+			storeBinaryToArchive(resourceStream);
+		} catch (Exception e) {
+			hanleErrors(id, e);
+		}
+		analyzeAndProcessBinary(dataRecordGroup);
 
-		return analyzeAndProcessBinary(dataRecordGroup);
+		return readRecord();
+	}
+
+	private void hanleErrors(String id, Exception e) {
+		if (e instanceof ResourceConflictException) {
+			throw ConflictException.withMessageAndException(
+					"Resource already uploaded for type: binary and id: " + id, e);
+		}
 	}
 
 	@Override
-	public DataRecord internalUpload(String userId, String type, String id, InputStream resourceStream,
-			String resourceType) {
-		// this.authToken = authToken;
+	public DataRecordGroup internalUpload(String userId, String type, String id,
+			InputStream resourceStream, String resourceType) {
+		this.userId = userId;
 		this.type = type;
 		this.id = id;
 		this.resourceStream = resourceStream;
 		this.resourceType = resourceType;
 		user = new User(userId);
-		// tryToGetUserForToken();
 		validateInputIsBinaryMasterAndHasStream();
 		DataRecordGroup dataRecordGroup = recordStorage.read(type, id);
 		dataDivider = dataRecordGroup.getDataDivider();
 		recordTypeHandler = dependencyProvider
 				.getRecordTypeHandlerUsingDataRecordGroup(dataRecordGroup);
 
-		// tryToCheckUserIsAuthorisedToUploadData(dataRecordGroup);
-		storeBinaryToArchive(resourceStream);
+		try {
+			storeBinaryToArchive(resourceStream);
+		} catch (Exception e) {
+			hanleErrors(id, e);
+		}
 
-		return analyzeAndProcessBinary(dataRecordGroup);
+		analyzeAndProcessBinary(dataRecordGroup);
+		return dataRecordGroup;
 	}
 
 	protected void tryToGetUserForToken() {
 		try {
 			user = authenticator.getUserForToken(authToken);
+			userId = user.id;
 		} catch (Exception e) {
 			throw new AuthenticationException(
 					MessageFormat.format("Uploading error: Not possible to upload "
@@ -246,12 +265,12 @@ public final class UploaderImp implements Uploader {
 		return termCollector.collectTerms(definitionId, dataRecordGroup);
 	}
 
-	private DataRecord analyzeAndProcessBinary(DataRecordGroup dataRecordGroup) {
+	private void analyzeAndProcessBinary(DataRecordGroup dataRecordGroup) {
 		verifyArchiveDataIntegrity(dataRecordGroup);
 		String detectedMimeType = tryToDetectMimeType();
 		tryToUpdateRecordAccordingUploadedBinary(dataRecordGroup, detectedMimeType);
 		tryToSendToConverters(dataRecordGroup, detectedMimeType);
-		return readRecord();
+
 	}
 
 	private void tryToSendToConverters(DataRecordGroup dataRecordGroup, String detectedMimeType) {
@@ -433,7 +452,7 @@ public final class UploaderImp implements Uploader {
 
 	private void updateRecord(DataRecordGroup dataRecordGroup) {
 		RecordUpdater recordUpdater = SpiderInstanceProvider.getRecordUpdater();
-		recordUpdater.internalUpdateRecord(user.id, dataRecordGroup);
+		recordUpdater.internalUpdateRecord(userId, dataRecordGroup);
 	}
 
 	private DataRecord readRecord() {

@@ -245,7 +245,7 @@ public class WorkOrderExecutorTest {
 	}
 
 	private void assertBinaryUpdatedInStorage(DataRecordGroupSpy binaryRecordGroup) {
-		recordUpdater.MCR.assertParameters("internalUpdateRecord", 0, binaryRecordGroup, "userSpy");
+		recordUpdater.MCR.assertParameters("internalUpdateRecord", 0, "userSpy", binaryRecordGroup);
 	}
 
 	private void assertRemoveCurrentStatusAndAddReconvertStatus(

@@ -22,6 +22,7 @@ package se.uu.ub.cora.spider.binary;
 import java.io.InputStream;
 
 import se.uu.ub.cora.data.DataRecord;
+import se.uu.ub.cora.data.DataRecordGroup;
 import se.uu.ub.cora.spider.record.MisuseException;
 
 public interface Uploader {
@@ -87,7 +88,7 @@ public interface Uploader {
 	 * @return A DataRecord with the binary record of the related uploded resource with updated data
 	 *         of that resource.
 	 */
-	DataRecord internalUpload(String userId, String type, String id, InputStream inputStream,
+	DataRecordGroup internalUpload(String userId, String type, String id, InputStream inputStream,
 			String representation);
 
 }
