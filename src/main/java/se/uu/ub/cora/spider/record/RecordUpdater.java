@@ -35,12 +35,11 @@ public interface RecordUpdater {
 	 * to do any security checks, no validation on data and also not expected to call extended
 	 * funtionallity etc. The purpose of this function is store the record, possibly in the archive
 	 * and do other storage related activites such as making sure it is indexed.
-	 * 
-	 * @param recordGroup
-	 *            the {@link DataRecordGroup} that is to be updated
 	 * @param userId
 	 *            a String with the userId that is to be set in the data as the user updating this
 	 *            record
+	 * @param recordGroup
+	 *            the {@link DataRecordGroup} that is to be updated
 	 */
-	void internalUpdateRecord(DataRecordGroup recordGroup, String userId);
+	void internalUpdateRecord(String userId, DataRecordGroup recordGroup);
 }

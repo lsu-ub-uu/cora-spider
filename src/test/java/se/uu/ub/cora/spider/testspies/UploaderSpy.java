@@ -21,6 +21,8 @@ package se.uu.ub.cora.spider.testspies;
 import java.io.InputStream;
 
 import se.uu.ub.cora.data.DataRecord;
+import se.uu.ub.cora.data.DataRecordGroup;
+import se.uu.ub.cora.data.spies.DataRecordGroupSpy;
 import se.uu.ub.cora.data.spies.DataRecordSpy;
 import se.uu.ub.cora.spider.binary.Uploader;
 import se.uu.ub.cora.testutils.mcr.MethodCallRecorder;
@@ -33,6 +35,7 @@ public class UploaderSpy implements Uploader {
 	public UploaderSpy() {
 		MCR.useMRV(MRV);
 		MRV.setDefaultReturnValuesSupplier("upload", DataRecordSpy::new);
+		MRV.setDefaultReturnValuesSupplier("internalUpload", DataRecordGroupSpy::new);
 	}
 
 	@Override
@@ -40,5 +43,12 @@ public class UploaderSpy implements Uploader {
 			String resourceType) {
 		return (DataRecord) MCR.addCallAndReturnFromMRV("authToken", authToken, "type", type, "id",
 				id, "inputStream", inputStream, "resourceType", resourceType);
+	}
+
+	@Override
+	public DataRecordGroup internalUpload(String userId, String type, String id,
+			InputStream inputStream, String representation) {
+		return (DataRecordGroup) MCR.addCallAndReturnFromMRV("userId", userId, "type", type, "id",
+				id, "inputStream", inputStream, "representation", representation);
 	}
 }

@@ -299,7 +299,7 @@ public class RecordUpdaterTest {
 		recordStorage.MRV.setDefaultReturnValuesSupplier("recordExists", () -> true);
 		recordTypeHandlerSpy.MRV.setDefaultReturnValuesSupplier("storeInArchive", () -> true);
 
-		recordUpdater.internalUpdateRecord(recordWithId, "someUserId");
+		recordUpdater.internalUpdateRecord("someUserId", recordWithId);
 
 		RecordTypeHandlerSpy recordTypeHandler = (RecordTypeHandlerSpy) dependencyProviderSpy.MCR
 				.assertCalledParametersReturn("getRecordTypeHandlerUsingDataRecordGroup",
@@ -349,14 +349,14 @@ public class RecordUpdaterTest {
 		setUpLinkCollectorToReturnTwoLinks();
 		recordStorage.MRV.setDefaultReturnValuesSupplier("recordExists", () -> false);
 
-		recordUpdater.internalUpdateRecord(recordWithId, "someUserId");
+		recordUpdater.internalUpdateRecord("someUserId", recordWithId);
 	}
 
 	@Test
 	public void testInternalUpdate_isInTrashBinNoCollectedLinksToStorage() {
 		recordWithId.MRV.setDefaultReturnValuesSupplier("isInTrashBin", () -> Optional.of(true));
 
-		recordUpdater.internalUpdateRecord(recordWithId, "someUserId");
+		recordUpdater.internalUpdateRecord("someUserId", recordWithId);
 
 		recordStorage.MCR.assertParameterAsEqual("update", 0, "links", Collections.emptySet());
 	}
@@ -365,7 +365,7 @@ public class RecordUpdaterTest {
 	public void testInternalUpdate_storeInArchiveFalseNoStoreInArchive() {
 		recordTypeHandlerSpy.MRV.setDefaultReturnValuesSupplier("storeInArchive", () -> false);
 
-		recordUpdater.internalUpdateRecord(recordWithId, "someUserId");
+		recordUpdater.internalUpdateRecord("someUserId", recordWithId);
 
 		recordArchive.MCR.assertMethodNotCalled("update");
 		recordArchive.MCR.assertMethodNotCalled("create");
@@ -377,7 +377,7 @@ public class RecordUpdaterTest {
 		recordArchive.MRV.setAlwaysThrowException("update",
 				RecordNotFoundException.withMessage("sorry not found"));
 
-		recordUpdater.internalUpdateRecord(recordWithId, "someUserId");
+		recordUpdater.internalUpdateRecord("someUserId", recordWithId);
 
 		var recordAsDataGroup = dataFactorySpy.MCR
 				.assertCalledParametersReturn("factorGroupFromDataRecordGroup", recordWithId);

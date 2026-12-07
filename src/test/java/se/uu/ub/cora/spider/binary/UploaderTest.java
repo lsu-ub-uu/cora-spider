@@ -19,6 +19,7 @@
 package se.uu.ub.cora.spider.binary;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertSame;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
 
@@ -28,7 +29,6 @@ import java.util.Optional;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
-import se.uu.ub.cora.beefeater.authentication.User;
 import se.uu.ub.cora.binary.BinaryException;
 import se.uu.ub.cora.binary.BinaryProvider;
 import se.uu.ub.cora.data.DataAtomic;
@@ -36,6 +36,7 @@ import se.uu.ub.cora.data.DataChild;
 import se.uu.ub.cora.data.DataGroup;
 import se.uu.ub.cora.data.DataProvider;
 import se.uu.ub.cora.data.DataRecord;
+import se.uu.ub.cora.data.DataRecordGroup;
 import se.uu.ub.cora.data.collected.CollectTerms;
 import se.uu.ub.cora.data.spies.DataAtomicSpy;
 import se.uu.ub.cora.data.spies.DataFactorySpy;
@@ -51,6 +52,7 @@ import se.uu.ub.cora.spider.binary.internal.UploaderImp;
 import se.uu.ub.cora.spider.data.DataMissingException;
 import se.uu.ub.cora.spider.dependency.SpiderInstanceProvider;
 import se.uu.ub.cora.spider.dependency.spy.RecordTypeHandlerOldSpy;
+import se.uu.ub.cora.spider.record.ConflictException;
 import se.uu.ub.cora.spider.record.MisuseException;
 import se.uu.ub.cora.spider.record.internal.AuthenticatorSpy;
 import se.uu.ub.cora.spider.record.internal.SpiderAuthorizatorSpy;
@@ -63,6 +65,7 @@ import se.uu.ub.cora.spider.spy.SpiderDependencyProviderSpy;
 import se.uu.ub.cora.spider.testspies.RecordReaderSpy;
 import se.uu.ub.cora.spider.testspies.RecordUpdaterSpy;
 import se.uu.ub.cora.spider.testspies.SpiderInstanceFactorySpy;
+import se.uu.ub.cora.storage.ResourceConflictException;
 import se.uu.ub.cora.storage.archive.record.ResourceMetadataToUpdate;
 import se.uu.ub.cora.storage.spies.RecordStorageSpy;
 import se.uu.ub.cora.storage.spies.archive.InputStreamSpy;
@@ -83,7 +86,7 @@ public class UploaderTest {
 	private static final String MIME_TYPE_GENERIC = "application/octet-stream";
 	private static final String SOME_RECORD_ID = "someRecordId";
 	private static final String SOME_AUTH_TOKEN = "someAuthToken";
-	private static final String SOME_RECORD_TYPE = "someRecordType";
+	private static final String OTHER_THAN_BINARY_TYPE = "someRecordType";
 	private static final String BINARY_RECORD_TYPE = "binary";
 	private static final String SOME_RESOURCE_TYPE = "someResourceType";
 	private static final String SOME_EXCEPTION_MESSAGE = "someExceptionMessage";
@@ -113,7 +116,6 @@ public class UploaderTest {
 	private MimeTypeToBinaryTypeSpy mimeTypeToBinaryType;
 	private ContentAnalyzerSpy contentAnalyzer;
 	private LoggerSpy logger;
-	private RecordReaderSpy recordReader;
 
 	@BeforeMethod
 	public void beforeMethod() {
@@ -369,59 +371,107 @@ public class UploaderTest {
 				new AuthorizationException("error for test"));
 	}
 
-	@Test
-	public void testUploadExceptionTypeDifferentThanBinary() {
-		try {
-			uploader.upload(SOME_AUTH_TOKEN, SOME_RECORD_TYPE, SOME_RECORD_ID, someStream,
-					RESOURCE_TYPE_MASTER);
-			fail("It should throw exception");
-		} catch (Exception e) {
-			assertTrue(e instanceof MisuseException);
-			assertEquals(e.getMessage(),
-					MessageFormat.format(ERR_MESSAGE_MISUSE, SOME_RECORD_TYPE, SOME_RECORD_ID));
-
-			ensureNoUploadLogicStarts();
-		}
-	}
-
 	private void ensureNoUploadLogicStarts() {
 		authenticator.MCR.assertMethodWasCalled("getUserForToken");
 		authorizator.MCR.assertMethodNotCalled(
 				"checkUserIsAuthorizedForActionOnRecordTypeAndCollectedData");
+		ensureInternalNoUploadLogicStarts();
+	}
+
+	private void ensureInternalNoUploadLogicStarts() {
 		recordStorage.MCR.assertMethodNotCalled("read");
 		resourceArchive.MCR.assertMethodNotCalled("create");
 		recordUpdater.MCR.assertMethodNotCalled("updateRecord");
 	}
 
-	@Test
-	public void testUploadExceptionResourceTypeDifferentThanMaster() {
+	@org.testng.annotations.DataProvider(name = "upploadAndInternalUpload_otherBinaryType")
+	public Object[][] upploadAndInternalUploadOtherBinaryType() {
+		Runnable externalUpload = () -> uploader.upload(SOME_AUTH_TOKEN, OTHER_THAN_BINARY_TYPE,
+				SOME_RECORD_ID, someStream, RESOURCE_TYPE_MASTER);
+		Runnable internalUpload = () -> uploader.internalUpload(SOME_AUTH_TOKEN,
+				OTHER_THAN_BINARY_TYPE, SOME_RECORD_ID, someStream, RESOURCE_TYPE_MASTER);
+
+		return new Object[][] { { externalUpload, (Runnable) this::ensureNoUploadLogicStarts },
+				{ internalUpload, (Runnable) this::ensureInternalNoUploadLogicStarts } };
+	}
+
+	@Test(dataProvider = "upploadAndInternalUpload_otherBinaryType")
+	public void testUploadExceptionTypeDifferentThanBinary(Runnable uploader, Runnable check) {
 		try {
-			uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-					SOME_RESOURCE_TYPE);
+			uploader.run();
+			fail("It should throw exception");
+		} catch (Exception e) {
+			assertTrue(e instanceof MisuseException);
+			assertEquals(e.getMessage(), MessageFormat.format(ERR_MESSAGE_MISUSE,
+					OTHER_THAN_BINARY_TYPE, SOME_RECORD_ID));
+			check.run();
+		}
+	}
+
+	@org.testng.annotations.DataProvider(name = "upploadAndInternalUpload_otherResourceType")
+	public Object[][] upploadAndInternalUploadOtherResourceType() {
+		Runnable externalUpload = () -> uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE,
+				SOME_RECORD_ID, someStream, SOME_RESOURCE_TYPE);
+		Runnable internalUpload = () -> uploader.internalUpload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE,
+				SOME_RECORD_ID, someStream, SOME_RESOURCE_TYPE);
+
+		return new Object[][] { { externalUpload, (Runnable) this::ensureNoUploadLogicStarts },
+				{ internalUpload, (Runnable) this::ensureInternalNoUploadLogicStarts } };
+	}
+
+	@Test(dataProvider = "upploadAndInternalUpload_otherResourceType")
+	public void testUploadExceptionResourceTypeDifferentThanMasterGeneric(Runnable uploader,
+			Runnable check) {
+		try {
+			uploader.run();
 			fail("It should throw exception");
 		} catch (Exception e) {
 			assertTrue(e instanceof MisuseException);
 			assertEquals(e.getMessage(), "Only master can be uploaded.");
-			ensureNoUploadLogicStarts();
+			check.run();
 		}
 	}
 
-	@Test
-	public void testUploadExceptionWhenResourceStreamIsMissing() {
+	@org.testng.annotations.DataProvider(name = "upploadAndInternalUpload_missingResourceStream")
+	public Object[][] upploadAndInternalUploadMissingResourceStream() {
+		Runnable externalUpload = () -> uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE,
+				SOME_RECORD_ID, null, RESOURCE_TYPE_MASTER);
+		Runnable internalUpload = () -> uploader.internalUpload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE,
+				SOME_RECORD_ID, null, RESOURCE_TYPE_MASTER);
+
+		return new Object[][] { { externalUpload, (Runnable) this::ensureNoUploadLogicStarts },
+				{ internalUpload, (Runnable) this::ensureInternalNoUploadLogicStarts } };
+	}
+
+	@Test(dataProvider = "upploadAndInternalUpload_missingResourceStream")
+	public void testUploadExceptionWhenResourceStreamIsMissing(Runnable uploader, Runnable check) {
 		try {
-			uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, null,
-					RESOURCE_TYPE_MASTER);
+			uploader.run();
 			fail("It should throw exception");
 		} catch (Exception e) {
 			assertTrue(e instanceof DataMissingException);
 			assertEquals(e.getMessage(), MessageFormat.format(ERR_MESAGE_MISSING_RESOURCE_STREAM,
 					BINARY_RECORD_TYPE, SOME_RECORD_ID));
-			ensureNoUploadLogicStarts();
+			check.run();
 		}
 	}
 
-	@Test
-	public void testUploadStoreResourceDataintoStorageWithoutChecksum() {
+	@org.testng.annotations.DataProvider(name = "upploadAndInternalUpload")
+	public Object[][] upploadAndInternalUpload() {
+		Runnable externalUpload = () -> {
+			uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
+					RESOURCE_TYPE_MASTER);
+		};
+		Runnable internalUpload = () -> {
+			uploader.internalUpload("userSpy", BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
+					RESOURCE_TYPE_MASTER);
+		};
+
+		return new Object[][] { { externalUpload }, { internalUpload } };
+	}
+
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testUploadStoreResourceDataintoStorageWithoutChecksum(Runnable uploader) {
 		DataRecordGroupSpy readBinarySpy = new DataRecordGroupSpy();
 		readBinarySpy.MRV.setSpecificReturnValuesSupplier("getFirstChildOfTypeAndName",
 				() -> recordInfo, DataGroup.class, "recordInfo");
@@ -432,8 +482,7 @@ public class UploaderTest {
 				() -> EXPECTED_FILE_SIZE, "expectedFileSize");
 		recordStorage.MRV.setDefaultReturnValuesSupplier("read", () -> readBinarySpy);
 
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		recordUpdater.MCR.assertParameter("internalUpdateRecord", 0, "recordGroup", readBinarySpy);
 
@@ -441,38 +490,46 @@ public class UploaderTest {
 		assertRemoveExpectedFieldsFromBinaryRecord(readBinarySpy);
 	}
 
-	@Test
-	public void testUploadStatusUploadedForPdf() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testUploadStatusUploadedForPdf(Runnable uploader) {
 		setContentAnalyzerUsingMediaTypeToReturn("application/pdf");
 
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		assertSetStatus(UPLOADED);
 	}
 
-	@Test
-	public void testUploadStatusUploadedForImage() {
+	private void assertSetStatus(String status) {
+		recordInfo.MCR.assertCalledParameters("removeFirstChildWithTypeAndName", DataAtomic.class,
+				"status");
+		DataAtomicSpy statusAtomic = (DataAtomicSpy) dataFactorySpy.MCR
+				.assertCalledParametersReturn("factorAtomicUsingNameInDataAndValue", "status",
+						status);
+		recordInfo.MCR.assertCalledParameters("addChild", statusAtomic);
+	}
+
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testUploadStatusUploadedForImage(Runnable uploader) {
 		setContentAnalyzerUsingMediaTypeToReturn("image/whatever");
 
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		assertSetStatus(UPLOADED);
 	}
 
-	@Test
-	public void testUploadStatusDoneForOtherMimeTypes() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testUploadStatusDoneForOtherMimeTypes(Runnable uploader) {
 		setContentAnalyzerUsingMediaTypeToReturn("other/whatever");
 
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		// uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
+		// RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		assertSetStatus(DONE);
 	}
 
-	@Test
-	public void testUploadStoreResourceDataIntoStorage() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testUploadStoreResourceDataIntoStorage(Runnable uploader) {
 		DataRecordGroupSpy readBinarySpy = new DataRecordGroupSpy();
 		readBinarySpy.MRV.setSpecificReturnValuesSupplier("getFirstChildOfTypeAndName",
 				() -> recordInfo, DataGroup.class, "recordInfo");
@@ -487,8 +544,7 @@ public class UploaderTest {
 				() -> EXPECTED_CHECKSUM, "expectedChecksum");
 		recordStorage.MRV.setDefaultReturnValuesSupplier("read", () -> readBinarySpy);
 
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		assertMasterIsCorrect(readBinarySpy, RESOURCE_TYPE_MASTER);
 		assertRemoveExpectedFieldsFromBinaryRecord(readBinarySpy);
@@ -496,12 +552,18 @@ public class UploaderTest {
 		assertStoreToStorageUsingInternalMethod(readBinarySpy, 0);
 	}
 
+	private void assertStoreToStorageUsingInternalMethod(DataRecordGroupSpy readBinarySpy,
+			int callNumber) {
+		recordUpdater.MCR.assertParameters("internalUpdateRecord", callNumber, "userSpy",
+				readBinarySpy);
+	}
+
 	@Test
 	public void testUploadReturnsReadRecordFromStorage() {
-		DataRecord returnedRecord = uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE,
+		DataRecord returnedRecord2 = uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE,
 				SOME_RECORD_ID, someStream, RESOURCE_TYPE_MASTER);
 
-		assertUploadReturnsReadRecordFromStorage(returnedRecord);
+		assertUploadReturnsReadRecordFromStorage(returnedRecord2);
 	}
 
 	private void assertUploadReturnsReadRecordFromStorage(DataRecord returnedRecord) {
@@ -512,21 +574,18 @@ public class UploaderTest {
 		recordReader.MCR.assertReturn("readRecord", 0, returnedRecord);
 	}
 
-	private void assertStoreToStorageUsingInternalMethod(DataRecordGroupSpy readBinarySpy,
-			int callNumber) {
-		User user = (User) authenticator.MCR.assertCalledParametersReturn("getUserForToken",
-				SOME_AUTH_TOKEN);
-		recordUpdater.MCR.assertParameters("internalUpdateRecord", callNumber, readBinarySpy,
-				user.id);
+	@Test
+	public void testInternalUploadReturnsReadRecordFromStorage() {
+		DataRecordGroup returnedRecord2 = uploader.internalUpload("userSpy", BINARY_RECORD_TYPE,
+				SOME_RECORD_ID, someStream, RESOURCE_TYPE_MASTER);
+
+		assertInternalUploadReturnsReadRecordFromStorage(returnedRecord2);
 	}
 
-	private void assertSetStatus(String status) {
-		recordInfo.MCR.assertCalledParameters("removeFirstChildWithTypeAndName", DataAtomic.class,
-				"status");
-		DataAtomicSpy statusAtomic = (DataAtomicSpy) dataFactorySpy.MCR
-				.assertCalledParametersReturn("factorAtomicUsingNameInDataAndValue", "status",
-						status);
-		recordInfo.MCR.assertCalledParameters("addChild", statusAtomic);
+	private void assertInternalUploadReturnsReadRecordFromStorage(DataRecordGroup returnedRecord) {
+		var readGroup = recordStorage.MCR.assertCalledParametersReturn("read", BINARY_RECORD_TYPE,
+				SOME_RECORD_ID);
+		assertSame(readGroup, returnedRecord);
 	}
 
 	private void assertAddProccessingMessage(String message) {
@@ -588,10 +647,11 @@ public class UploaderTest {
 				"expectedChecksum");
 	}
 
-	@Test
-	public void testResourceReadFromArchive() {
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testResourceReadFromArchive(Runnable uploader) {
+		// uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
+		// RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		DataRecordGroupSpy readDataRecordGroup = (DataRecordGroupSpy) recordStorage.MCR
 				.getReturnValue("read", 0);
@@ -601,10 +661,11 @@ public class UploaderTest {
 				BINARY_RECORD_TYPE, SOME_RECORD_ID);
 	}
 
-	@Test
-	public void testResourceReadFromArchiveSentToContentAnalyzer() {
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testResourceReadFromArchiveSentToContentAnalyzer(Runnable uploader) {
+		// uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
+		// RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		var resourceFromArchive = resourceArchive.MCR.getReturnValue("readMasterResource", 0);
 
@@ -627,10 +688,11 @@ public class UploaderTest {
 	// BINARY_RECORD_TYPE, SOME_RECORD_ID);
 	// }
 
-	@Test
-	public void testCallUpdateResourceArchiveMetadata() {
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testCallUpdateResourceArchiveMetadata(Runnable uploader) {
+		// uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
+		// RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		DataRecordGroupSpy readDataRecordGroup = (DataRecordGroupSpy) recordStorage.MCR
 				.getReturnValue("read", 0);
@@ -656,12 +718,11 @@ public class UploaderTest {
 				resourceMetadata.originalFileName());
 	}
 
-	@Test
-	public void testCallUpdateSendsMessageForReadMetadataAndConvertSmallFormats() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testCallUpdateSendsMessageForReadMetadataAndConvertSmallFormats(Runnable uploader) {
 		setContentAnalyzerUsingMediaTypeToReturn("image/whatever");
 
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		DataRecordGroupSpy readDataRecordGroup = testReadRecord();
 		var dataDivider = testGetDataDivider(readDataRecordGroup);
@@ -679,12 +740,11 @@ public class UploaderTest {
 				() -> contentAnalyzerSpy);
 	}
 
-	@Test
-	public void testCallUpdateSendsMessageToConvertPdf() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testCallUpdateSendsMessageToConvertPdf(Runnable uploader) {
 		setContentAnalyzerUsingMediaTypeToReturn("application/pdf");
 
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		DataRecordGroupSpy readDataRecordGroup = testReadRecord();
 		var dataDivider = testGetDataDivider(readDataRecordGroup);
@@ -694,37 +754,34 @@ public class UploaderTest {
 		resourceConvert.MCR.assertMethodNotCalled("sendMessageForAnalyzingAndConvertingImages");
 	}
 
-	@Test
-	public void testUploadOtherThanImageIsNotSentToAnalyzeAndConvert() {
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testUploadOtherThanImageIsNotSentToAnalyzeAndConvert(Runnable uploader) {
+		uploader.run();
 
 		resourceConvert.MCR.assertMethodNotCalled("sendMessageForAnalyzingAndConvertingImages");
 		resourceConvert.MCR.assertMethodNotCalled("sendMessageToConvertPdfToThumbnails");
 	}
 
-	@Test
-	public void testSetBinaryTypeToCorrectType() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testSetBinaryTypeToCorrectType(Runnable uploader) {
 		setContentAnalyzerUsingMediaTypeToReturn("image/whatever");
 
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		mimeTypeToBinaryType.MCR.assertParameters("toBinaryType", 0, "image/whatever");
 		String binaryType = (String) mimeTypeToBinaryType.MCR.getReturnValue("toBinaryType", 0);
 		dataRecordGroupSpy.MCR.assertParameters("addAttributeByIdWithValue", 0, "type", binaryType);
 	}
 
-	@Test
-	public void testFileSizeMismatch() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testFileSizeMismatch(Runnable uploader) {
 		DataRecordGroupSpy readBinarySpy = setupReadSpyForIntegrityCheck();
 		readBinarySpy.MRV.setSpecificReturnValuesSupplier("containsChildWithNameInData", () -> true,
 				"expectedFileSize");
 		readBinarySpy.MRV.setSpecificReturnValuesSupplier("getFirstAtomicValueWithNameInData",
 				() -> EXPECTED_FILE_SIZE, "expectedFileSize");
 		try {
-			uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-					RESOURCE_TYPE_MASTER);
+			uploader.run();
 			fail("An exception should have been thrown");
 		} catch (Exception e) {
 			assertTrue(e instanceof ArchiveDataIntergrityException);
@@ -751,22 +808,20 @@ public class UploaderTest {
 		return readBinarySpy;
 	}
 
-	@Test
-	public void testExpectedFileSizeMatch() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testExpectedFileSizeMatch(Runnable uploader) {
 		DataRecordGroupSpy readBinarySpy = setupReadSpyForIntegrityCheck();
 		readBinarySpy.MRV.setSpecificReturnValuesSupplier("containsChildWithNameInData", () -> true,
 				"expectedFileSize");
 		readBinarySpy.MRV.setSpecificReturnValuesSupplier("getFirstAtomicValueWithNameInData",
 				() -> "someFileSize", "expectedFileSize");
-
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		uploader.run();
 		resourceArchive.MCR.assertMethodNotCalled("delete");
 		resourceArchive.MCR.assertMethodWasCalled("readMasterResource");
 	}
 
-	@Test
-	public void testChecksumMismatch() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testChecksumMismatch(Runnable uploader) {
 		DataRecordGroupSpy readBinarySpy = setupReadSpyForIntegrityCheck();
 		readBinarySpy.MRV.setSpecificReturnValuesSupplier("containsChildWithNameInData", () -> true,
 				"expectedChecksum");
@@ -774,8 +829,7 @@ public class UploaderTest {
 				() -> EXPECTED_FILE_SIZE, "expectedFileSize");
 
 		try {
-			uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-					RESOURCE_TYPE_MASTER);
+			uploader.run();
 			fail("An exception should have been thrown");
 		} catch (Exception e) {
 			assertTrue(e instanceof ArchiveDataIntergrityException);
@@ -790,14 +844,13 @@ public class UploaderTest {
 		}
 	}
 
-	@Test
-	public void testContentAnalyzerFailsThenRemoveUploadedFile() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testContentAnalyzerFailsThenRemoveUploadedFile(Runnable uploader) {
 		var originialException = BinaryException.withMessage("someError");
 		contentAnalyzer.MRV.setAlwaysThrowException("getMimeType", originialException);
 
 		try {
-			uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-					RESOURCE_TYPE_MASTER);
+			uploader.run();
 			fail("An exception should have been thrown");
 		} catch (Exception e) {
 
@@ -818,15 +871,14 @@ public class UploaderTest {
 		}
 	}
 
-	@Test
-	public void testRecordCouldNotBeUpdatedThenRemoveUploadedFile() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testRecordCouldNotBeUpdatedThenRemoveUploadedFile(Runnable uploader) {
 		var originialException = new RuntimeException("someError");
 		resourceArchive.MRV.setAlwaysThrowException("updateMasterResourceMetadata",
 				originialException);
 
 		try {
-			uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-					RESOURCE_TYPE_MASTER);
+			uploader.run();
 			fail("An exception should have been thrown");
 		} catch (Exception e) {
 
@@ -848,31 +900,29 @@ public class UploaderTest {
 		}
 	}
 
-	@Test
-	public void testExpectedChecksumMatch() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testExpectedChecksumMatch(Runnable uploader) {
 		DataRecordGroupSpy readBinarySpy = setupReadSpyForIntegrityCheck();
 		readBinarySpy.MRV.setSpecificReturnValuesSupplier("containsChildWithNameInData", () -> true,
 				"expectedChecksum");
 		readBinarySpy.MRV.setSpecificReturnValuesSupplier("getFirstAtomicValueWithNameInData",
 				() -> "someChecksumSHA512", "expectedChecksum");
 
-		uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-				RESOURCE_TYPE_MASTER);
+		uploader.run();
 
 		resourceArchive.MCR.assertMethodNotCalled("delete");
 		resourceArchive.MCR.assertMethodWasCalled("readMasterResource");
 	}
 
-	@Test
-	public void testFailedToSendToConverters() {
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testFailedToSendToConverters(Runnable uploader) {
 		setContentAnalyzerUsingMediaTypeToReturn("image/whatever");
 		RuntimeException originException = new RuntimeException();
 		resourceConvert.MRV.setAlwaysThrowException("sendMessageForAnalyzingAndConvertingImages",
 				originException);
 
 		try {
-			uploader.upload(SOME_AUTH_TOKEN, BINARY_RECORD_TYPE, SOME_RECORD_ID, someStream,
-					RESOURCE_TYPE_MASTER);
+			uploader.run();
 			fail("An exception should have been thrown");
 		} catch (Exception e) {
 			assertTrue(e instanceof RuntimeException);
@@ -893,6 +943,25 @@ public class UploaderTest {
 
 	private DataRecordGroupSpy getReadRecordFromStorage() {
 		return (DataRecordGroupSpy) recordStorage.MCR.getReturnValue("read", 0);
+	}
+
+	@Test(dataProvider = "upploadAndInternalUpload")
+	public void testResourceAlreadyUploaded(Runnable uploader) {
+		ResourceConflictException originException = ResourceConflictException
+				.withMessage("someError");
+		resourceArchive.MRV.setAlwaysThrowException("createMasterResource", originException);
+
+		try {
+			uploader.run();
+			fail("An exception should have been thrown");
+		} catch (Exception e) {
+			assertTrue(e instanceof ConflictException);
+
+			String message = "Resource already uploaded for type: binary and id: " + SOME_RECORD_ID;
+
+			assertEquals(e.getMessage(), message);
+			assertSame(e.getCause(), originException);
+		}
 	}
 
 	@Test

@@ -43,7 +43,7 @@ public class RecordUpdaterSpy implements RecordUpdater {
 	}
 
 	@Override
-	public void internalUpdateRecord(DataRecordGroup recordGroup, String userId) {
-		MCR.addCall("recordGroup", recordGroup, "userId", userId);
+	public void internalUpdateRecord(String userId, DataRecordGroup recordGroup) {
+		MCR.addCall("userId", userId, "recordGroup", recordGroup);
 	}
 }

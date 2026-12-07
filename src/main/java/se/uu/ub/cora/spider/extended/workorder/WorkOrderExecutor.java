@@ -202,7 +202,7 @@ public class WorkOrderExecutor implements ExtendedFunctionality {
 
 	private void updateRecord(DataRecordGroup dataRecordGroup) {
 		RecordUpdater recordUpdater = SpiderInstanceProvider.getRecordUpdater();
-		recordUpdater.internalUpdateRecord(dataRecordGroup, userId);
+		recordUpdater.internalUpdateRecord(userId, dataRecordGroup);
 	}
 
 	private void reIndex(DataRecordGroup dataToIndex, boolean performCommit) {
